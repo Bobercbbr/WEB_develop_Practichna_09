@@ -1,0 +1,110 @@
+@host = http://localhost:3002
+
+# Після реєстрації роль покупця можна підвищити прямо в БД:
+# docker exec -it nest_store_db_lab9 psql -U nest_user -d store_db_lab9 -c "UPDATE users SET role = 'STORE_MANAGER' WHERE email = 'manager@example.com';"
+# Потім знову виконати логін, щоб отримати токен із новою роллю.
+
+### 1. Реєстрація покупця (роль CUSTOMER за замовчуванням)
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "buyer@example.com",
+  "password": "strongPassword123"
+}
+
+### 2. Повторна реєстрація того самого email - 409 Conflict
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "buyer@example.com",
+  "password": "strongPassword123"
+}
+
+### 3. Логін покупця: токен зберігається у змінну
+# @name loginCustomer
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "buyer@example.com",
+  "password": "strongPassword123"
+}
+
+### 4. Профіль авторизованого користувача (без passwordHash)
+GET {{host}}/auth/me
+Authorization: Bearer {{loginCustomer.response.body.$.accessToken}}
+
+### 5. Публічний перегляд каталогу - без токена
+GET {{host}}/gadgets?page=1&limit=3
+
+### 6. Публічний перегляд брендів - без токена
+GET {{host}}/brands
+
+### 7. Покупець намагається створити гаджет - 403 Forbidden
+POST {{host}}/gadgets
+Authorization: Bearer {{loginCustomer.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Новий смартфон",
+  "price": 25000,
+  "warrantyMonths": 12,
+  "cpu": "Tensor G5",
+  "ramGb": 8
+}
+
+### 8. Реєстрація керівника магазину (роль підвищується в БД, див. коментар вище)
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "manager@example.com",
+  "password": "strongPassword123"
+}
+
+### 9. Логін керівника після підвищення ролі
+# @name loginManager
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "manager@example.com",
+  "password": "strongPassword123"
+}
+
+### 10. Керівник створює бренд
+POST {{host}}/brands
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "TechCorp",
+  "country": "Німеччина"
+}
+
+### 11. Керівник створює гаджет із брендом і характеристиками
+# @name createGadget
+POST {{host}}/gadgets
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Флагманський смартфон",
+  "price": 39999,
+  "warrantyMonths": 24,
+  "cpu": "Tensor G5",
+  "ramGb": 12,
+  "features": ["5G", "OLED 120Hz"]
+}
+
+### 12. Отримати гаджет із вкладеними зв'язками
+GET {{host}}/gadgets?page=1&limit=10
+
+### 13. Керівник видаляє гаджет
+DELETE {{host}}/gadgets/{{createGadget.response.body.$.id}}
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+### 14. Перевірка валідації параметрів
+GET {{host}}/gadgets?limit=abc
